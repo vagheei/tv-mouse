@@ -69,7 +69,7 @@ public class MouseAccessibilityService extends AccessibilityService {
     private boolean isRight(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT || isScan(e, 0x0045); }
     private boolean isOk(KeyEvent e) {
         return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER ||
-               e.getKeyCode() == KeyEvent.KEYCODE_ENTER || e.getKeyCode() == KeyEvent.KEYCODE_SELECT || isScan(e, 0x0041);
+               e.getKeyCode() == KeyEvent.KEYCODE_ENTER || e.getKeyCode() ==KeyEvent.KEYCODE_BUTTON_SELECT || isScan(e, 0x0041);
     }
     private boolean isBack(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_BACK || isScan(e, 0x0224); }
     private boolean isMenu(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_MENU || e.getKeyCode() == 0x021f || isScan(e, 0x051f); }
