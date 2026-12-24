@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TV Mouse</string>
+    <string name="service_description">Moves an on-screen pointer with the TV remote and taps using accessibility gestures.</string>
+</resources>
