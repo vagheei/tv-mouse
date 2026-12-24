@@ -20,11 +20,21 @@ public class MouseAccessibilityService extends AccessibilityService {
     private float x = 300, y = 220;
     private boolean visible = true;
     private boolean centerDown = false;
-    private long centerDownAt = 0;
+    private boolean backDown = false;
+    private boolean backLongTriggered = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int speedIndex = 1;
-    private final float[] speeds = {12f, 26f, 48f};
+    // Normal speed is approximately 3x the previous build's normal speed.
+    private final float[] speeds = {42f, 78f, 120f};
     private final String[] speedNames = {"کند", "معمولی", "سریع"};
+
+    private final Runnable exitOnLongBack = () -> {
+        if (backDown) {
+            backLongTriggered = true;
+            Toast.makeText(this, "سرویس موس متوقف شد", Toast.LENGTH_SHORT).show();
+            disableSelf();
+        }
+    };
 
     @Override public void onServiceConnected() {
         super.onServiceConnected();
@@ -44,54 +54,73 @@ public class MouseAccessibilityService extends AccessibilityService {
         pointer = new PointerView(this);
         updatePosition();
         if (visible) windowManager.addView(pointer, params);
-        Toast.makeText(this, "TV Mouse فعال شد؛ سرعت: معمولی", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "TV Mouse فعال شد", Toast.LENGTH_SHORT).show();
     }
 
+    // Sony TV remote scan codes observed with `adb shell getevent -lt`.
+    // Android may expose the MSC_SCAN value as the low 16-bit scan code.
+    private boolean isScan(KeyEvent e, int scan) {
+        int s = e.getScanCode();
+        return s == scan || (s & 0xffff) == scan || s == (0x0c0000 | scan);
+    }
+    private boolean isUp(KeyEvent e)    { return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP || isScan(e, 0x0042); }
+    private boolean isDown(KeyEvent e)  { return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN || isScan(e, 0x0043); }
+    private boolean isLeft(KeyEvent e)  { return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT || isScan(e, 0x0044); }
+    private boolean isRight(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT || isScan(e, 0x0045); }
+    private boolean isOk(KeyEvent e) {
+        return e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER ||
+               e.getKeyCode() == KeyEvent.KEYCODE_ENTER || e.getKeyCode() == KeyEvent.KEYCODE_SELECT || isScan(e, 0x0041);
+    }
+    private boolean isBack(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_BACK || isScan(e, 0x0224); }
+    private boolean isMenu(KeyEvent e) { return e.getKeyCode() == KeyEvent.KEYCODE_MENU || e.getKeyCode() == 0x021f || isScan(e, 0x051f); }
+
     @Override protected boolean onKeyEvent(KeyEvent event) {
-        int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && visible) setVisible(false);
-            return false; // Back همچنان به خود تلویزیون می‌رسد
+        int action = event.getAction();
+
+        if (isBack(event)) {
+            if (action == KeyEvent.ACTION_DOWN) {
+                if (!backDown) {
+                    backDown = true;
+                    backLongTriggered = false;
+                    handler.postDelayed(exitOnLongBack, 2000);
+                }
+                return true;
+            }
+            if (action == KeyEvent.ACTION_UP) {
+                backDown = false;
+                handler.removeCallbacks(exitOnLongBack);
+                if (backLongTriggered) return true;
+                return false; // short Back continues to Android/foreground app
+            }
+            return true;
         }
 
-        // کلید Menu سرعت را بین سه حالت عوض می‌کند.
-        if (code == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        if (isMenu(event) && action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             speedIndex = (speedIndex + 1) % speeds.length;
             Toast.makeText(this, "سرعت موس: " + speedNames[speedIndex], Toast.LENGTH_SHORT).show();
             return true;
         }
 
-        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (!centerDown) {
-                    centerDown = true;
-                    centerDownAt = System.currentTimeMillis();
-                }
+        if (isOk(event)) {
+            if (action == KeyEvent.ACTION_DOWN) {
+                if (!centerDown) centerDown = true;
                 return true;
-            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            } else if (action == KeyEvent.ACTION_UP) {
                 if (centerDown) {
-                    long held = System.currentTimeMillis() - centerDownAt;
                     centerDown = false;
-                    if (visible) {
-                        if (held < 600) tapAtPointer();
-                        else longPressAtPointer(); // شبیه‌سازی لمس طولانی؛ کلیک راست واقعی تضمین نیست
-                    }
+                    if (visible) tapAtPointer();
                 }
                 return true;
             }
         }
 
-        if (event.getAction() == KeyEvent.ACTION_DOWN &&
-            (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
-             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+        if (action == KeyEvent.ACTION_DOWN && (isUp(event) || isDown(event) || isLeft(event) || isRight(event))) {
             if (!visible) setVisible(true);
-            float amount = speeds[speedIndex] * (event.getRepeatCount() > 0 ? 1.7f : 1f);
-            switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: y -= amount; break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: y += amount; break;
-                case KeyEvent.KEYCODE_DPAD_LEFT: x -= amount; break;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: x += amount; break;
-            }
+            float amount = speeds[speedIndex] * (event.getRepeatCount() > 0 ? 1.35f : 1f);
+            if (isUp(event)) y -= amount;
+            else if (isDown(event)) y += amount;
+            else if (isLeft(event)) x -= amount;
+            else if (isRight(event)) x += amount;
             clampPosition();
             updatePosition();
             return true;
@@ -99,14 +128,11 @@ public class MouseAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private void tapAtPointer() { dispatchPointerGesture(90); }
-    private void longPressAtPointer() { dispatchPointerGesture(750); }
-
-    private void dispatchPointerGesture(long durationMs) {
+    private void tapAtPointer() {
         Path path = new Path();
         path.moveTo(x, y);
         GestureDescription gesture = new GestureDescription.Builder()
-            .addStroke(new GestureDescription.StrokeDescription(path, 0, durationMs)).build();
+            .addStroke(new GestureDescription.StrokeDescription(path, 0, 80)).build();
         dispatchGesture(gesture, null, null);
     }
 
@@ -137,6 +163,8 @@ public class MouseAccessibilityService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
+        backDown = false;
+        handler.removeCallbacks(exitOnLongBack);
         if (pointer != null && windowManager != null) {
             try { windowManager.removeView(pointer); } catch (Exception ignored) {}
         }

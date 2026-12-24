@@ -13,16 +13,19 @@ public class PointerView extends View {
         super.onDraw(c);
         float d = getResources().getDisplayMetrics().density;
         Path p = new Path();
-        p.moveTo(2*d, 2*d);
-        p.lineTo(2*d,  thirty(d));
+        p.moveTo(1*d, 1*d);
+        p.lineTo(1*d, 22*d);
+        p.lineTo(7*d, 16*d);
         p.lineTo(10*d, 23*d);
-        p.lineTo(14*d, 33*d);
-        p.lineTo(19*d, 31*d);
-        p.lineTo(15*d, 21*d);
-        p.lineTo(27*d, 21*d);
+        p.lineTo(14*d, 21*d);
+        p.lineTo(11*d, 14*d);
+        p.lineTo(20*d, 14*d);
         p.close();
         paint.setColor(0xFFFFFFFF); paint.setStyle(Paint.Style.FILL); c.drawPath(p, paint);
-        paint.setColor(0xFF111827); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2*d); c.drawPath(p, paint);
+        paint.setColor(0xFF111827); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.3f*d); c.drawPath(p, paint);
     }
-    private float thirty(float d) { return 30*d; }\n    @Override protected void onMeasure(int w, int h) { setMeasuredDimension((int)(32*getResources().getDisplayMetrics().density), (int)(38*getResources().getDisplayMetrics().density)); }
+    @Override protected void onMeasure(int w, int h) {
+        float d = getResources().getDisplayMetrics().density;
+        setMeasuredDimension((int)(24*d), (int)(24*d));
+    }
 }
